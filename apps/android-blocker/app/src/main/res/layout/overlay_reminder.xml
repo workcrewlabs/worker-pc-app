@@ -29,6 +29,26 @@
             android:textColor="@color/overlay_text"
             android:textSize="16sp" />
 
+        <!-- Shown only by the "time left" overlay; hidden for the others. -->
+        <TextView
+            android:id="@+id/overlay_countdown"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:textColor="@color/overlay_title"
+            android:textSize="48sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/overlay_footnote"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:gravity="center"
+            android:textColor="@color/overlay_text"
+            android:textSize="14sp"
+            android:visibility="gone" />
+
         <Button
             android:id="@+id/overlay_primary"
             android:layout_width="wrap_content"

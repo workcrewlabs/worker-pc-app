@@ -24,7 +24,6 @@ import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
-import java.util.Locale
 
 /**
  * One-screen setup: grant the special permissions, then build a list of
@@ -121,11 +120,11 @@ class MainActivity : AppCompatActivity() {
         val resumeInMs = AutoResume.remainingMs(prefs.resumeAtMs, System.currentTimeMillis())
         findViewById<TextView>(R.id.txt_service_status).text = when {
             running -> getString(R.string.status_running)
-            resumeInMs > 0L -> getString(R.string.status_stopped_resuming, countdown(resumeInMs))
+            resumeInMs > 0L -> getString(R.string.status_stopped_resuming, Countdown.format(resumeInMs))
             else -> getString(R.string.status_stopped)
         }
         findViewById<TextView>(R.id.txt_auto_resume_note).text = when {
-            resumeInMs > 0L -> getString(R.string.auto_resume_pending, countdown(resumeInMs))
+            resumeInMs > 0L -> getString(R.string.auto_resume_pending, Countdown.format(resumeInMs))
             prefs.autoResumeMinutes > AutoResume.OFF -> getString(R.string.auto_resume_note)
             else -> getString(R.string.auto_resume_note_off)
         }
@@ -210,7 +209,7 @@ class MainActivity : AppCompatActivity() {
         stop.text = when {
             !running -> getString(R.string.stop_blocking)
             pendingAt > 0L -> getString(
-                R.string.stop_cancel, countdown(pendingAt - System.currentTimeMillis())
+                R.string.stop_cancel, Countdown.format(pendingAt - System.currentTimeMillis())
             )
             wait > 0 -> getString(R.string.stop_after_wait, wait)
             else -> getString(R.string.stop_blocking)
@@ -402,7 +401,7 @@ class MainActivity : AppCompatActivity() {
         if (remaining <= 0L) return
         Toast.makeText(
             this,
-            getString(R.string.auto_resume_pending, countdown(remaining)),
+            getString(R.string.auto_resume_pending, Countdown.format(remaining)),
             Toast.LENGTH_LONG,
         ).show()
     }
@@ -416,16 +415,6 @@ class MainActivity : AppCompatActivity() {
     private fun minutesIn(field: EditText, fallback: Int, minimum: Int = AppLimit.MIN_MINUTES): Int {
         val value = field.text.toString().toIntOrNull() ?: fallback
         return value.coerceIn(minimum, AppLimit.MAX_MINUTES)
-    }
-
-    /** m:ss, or h:mm:ss once there is an hour or more left to read. */
-    private fun countdown(remainingMs: Long): String {
-        val totalSeconds = (remainingMs.coerceAtLeast(0L) + 999L) / 1000L
-        val hours = totalSeconds / 3600
-        val minutes = (totalSeconds % 3600) / 60
-        val seconds = totalSeconds % 60
-        return if (hours > 0) String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
-        else String.format(Locale.US, "%d:%02d", minutes, seconds)
     }
 
     private fun pickTime(currentMinutes: Int, onPicked: (Int) -> Unit) {

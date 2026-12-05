@@ -28,6 +28,12 @@ class BlockerEngine(val limits: List<AppLimit>) {
     var lastLimitedPackage: String? = null
         private set
 
+    /** The app on screen at the previous poll, so an arrival can be spotted. */
+    private var previousForeground: String? = null
+
+    /** When each app last had its remaining time shown, for the cooldown below. */
+    private val lastOpenedShownAtMs = mutableMapOf<String, Long>()
+
     /** What one app's session asked for on this poll. */
     sealed interface Outcome {
         val limit: AppLimit
@@ -45,10 +51,22 @@ class BlockerEngine(val limits: List<AppLimit>) {
     /** This app's window has closed; the service should drop its saved progress. */
     data class OffDuty(override val limit: AppLimit) : Outcome
 
+    /**
+     * The user has just opened this app: show them what is left of its
+     * allowance. [remainingMs] is the time left at the moment of opening.
+     */
+    data class Opened(override val limit: AppLimit, val remainingMs: Long) : Outcome
+
     fun sessionFor(packageName: String): WatchSession? = sessions[packageName]
 
     fun limitFor(packageName: String): AppLimit? =
         limits.firstOrNull { it.packageName == packageName }
+
+    /** What is left of [limit]'s allowance for this window; 0 once it is spent. */
+    fun remainingMsFor(limit: AppLimit): Long {
+        val session = sessions[limit.packageName] ?: return 0L
+        return (limit.limitMs - session.watchedMs).coerceAtLeast(0L)
+    }
 
     fun isOnDuty(limit: AppLimit, minutesOfDay: Int): Boolean = Schedule.isWithinWindow(
         minutesOfDay, limit.activeStartMinutes, limit.activeEndMinutes
@@ -63,6 +81,10 @@ class BlockerEngine(val limits: List<AppLimit>) {
      * can only be [OffDuty].
      */
     fun poll(nowMs: Long, minutesOfDay: Int, foregroundPackage: String?): List<Outcome> {
+        val arrivedAt = foregroundPackage
+            ?.takeIf { it != previousForeground }
+            ?.let { limitFor(it) }
+        previousForeground = foregroundPackage
         if (foregroundPackage != null && limitFor(foregroundPackage) != null) {
             lastLimitedPackage = foregroundPackage
         }
@@ -80,7 +102,34 @@ class BlockerEngine(val limits: List<AppLimit>) {
                 null -> Unit
             }
         }
+        openedOutcome(arrivedAt, nowMs, minutesOfDay, outcomes)?.let { outcomes += it }
         return outcomes
+    }
+
+    /**
+     * Whether opening [arrivedAt] should show its remaining time.
+     *
+     * Not when it is locked or off duty — there is no allowance to report
+     * either way, and a locked app is being bounced out as it is. Not when it
+     * already raised a reminder or a switch on this poll, since those are the
+     * same screen and the more important thing to say. And not twice inside
+     * [OPENED_COOLDOWN_MS], so flicking between two apps cannot turn into a
+     * stream of overlays.
+     */
+    private fun openedOutcome(
+        arrivedAt: AppLimit?,
+        nowMs: Long,
+        minutesOfDay: Int,
+        outcomes: List<Outcome>,
+    ): Opened? {
+        val limit = arrivedAt ?: return null
+        val session = sessions[limit.packageName] ?: return null
+        if (session.locked || !isOnDuty(limit, minutesOfDay)) return null
+        if (outcomes.any { it.limit == limit && it !is OffDuty }) return null
+        val lastShown = lastOpenedShownAtMs[limit.packageName]
+        if (lastShown != null && nowMs - lastShown < OPENED_COOLDOWN_MS) return null
+        lastOpenedShownAtMs[limit.packageName] = nowMs
+        return Opened(limit, remainingMsFor(limit))
     }
 
     /**
@@ -147,4 +196,9 @@ class BlockerEngine(val limits: List<AppLimit>) {
                 { limit -> -(sessions[limit.packageName]?.watchedMs ?: 0L) },
             )
         )
+
+    companion object {
+        /** The shortest gap between two "time left" overlays for the same app. */
+        const val OPENED_COOLDOWN_MS = 60_000L
+    }
 }

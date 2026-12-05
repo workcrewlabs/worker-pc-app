@@ -162,6 +162,7 @@ class BlockerService : Service() {
             when (outcome) {
                 is BlockerEngine.Remind ->
                     showReminder(outcome.limit, outcome.watchedMs, minutesOfDay)
+                is BlockerEngine.Opened -> showTimeLeft(outcome.limit, outcome.remainingMs, now)
                 is BlockerEngine.SwitchAway ->
                     enforce(outcome.limit, outcome.firstTime, now, minutesOfDay)
                 // Off duty: drop that app's progress so its next window starts clean.
@@ -207,6 +208,30 @@ class BlockerService : Service() {
         lastPersisted[limit.packageName] = snapshot
         prefs.saveSessionState(
             limit.packageName, session.watchedMs, session.locked, session.lockoutUntilMs, nowMs
+        )
+    }
+
+    /**
+     * The overlay shown on opening a limited app: how much of its allowance is
+     * left, counting down.
+     *
+     * The number is counted down from the wall clock rather than re-read from
+     * the session, which only accrues on the five-second poll and would make it
+     * jump in five-second steps. While this is on screen the user is in the
+     * app, so time passing and allowance spent are the same thing.
+     */
+    private fun showTimeLeft(limit: AppLimit, remainingMs: Long, shownAtMs: Long) {
+        overlay.show(
+            title = getString(R.string.time_left_title),
+            message = limit.label,
+            primaryLabel = getString(R.string.limit_ok),
+            autoDismissMs = TIME_LEFT_AUTO_DISMISS_MS,
+            countdown = {
+                Countdown.format(
+                    Countdown.after(remainingMs, System.currentTimeMillis() - shownAtMs)
+                )
+            },
+            footnote = getString(R.string.time_left_footnote, limit.limitMinutes),
         )
     }
 
@@ -508,5 +533,8 @@ class BlockerService : Service() {
         private const val REMINDER_AUTO_DISMISS_MS = 30_000L
         private const val LIMIT_AUTO_DISMISS_MS = 5_000L
         private const val LOCKED_AUTO_DISMISS_MS = 3_000L
+
+        /** Long enough to read and watch it tick, short enough not to be in the way. */
+        private const val TIME_LEFT_AUTO_DISMISS_MS = 6_000L
     }
 }
