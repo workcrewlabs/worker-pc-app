@@ -36,6 +36,7 @@ class BlockerService : Service() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var tracker: ForegroundAppTracker
     private lateinit var overlay: OverlayReminder
+    private lateinit var badge: TimeLeftBadge
     private lateinit var powerManager: PowerManager
 
     private var engine: BlockerEngine? = null
@@ -55,6 +56,7 @@ class BlockerService : Service() {
             getSystemService(Context.USAGE_STATS_SERVICE) as UsageStatsManager
         )
         overlay = OverlayReminder(this)
+        badge = TimeLeftBadge(this)
         powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         isRunning = true
     }
@@ -101,6 +103,7 @@ class BlockerService : Service() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         overlay.dismiss()
+        badge.hide()
         isRunning = false
         super.onDestroy()
     }
@@ -162,7 +165,6 @@ class BlockerService : Service() {
             when (outcome) {
                 is BlockerEngine.Remind ->
                     showReminder(outcome.limit, outcome.watchedMs, minutesOfDay)
-                is BlockerEngine.Opened -> showTimeLeft(outcome.limit, outcome.remainingMs, now)
                 is BlockerEngine.SwitchAway ->
                     enforce(outcome.limit, outcome.firstTime, now, minutesOfDay)
                 // Off duty: drop that app's progress so its next window starts clean.
@@ -175,6 +177,9 @@ class BlockerService : Service() {
         engine.limits.forEach { limit ->
             if (engine.isOnDuty(limit, minutesOfDay)) persistProgress(prefs, limit, now)
         }
+        // After the poll above, so a limit reached just now has already locked
+        // the app and the badge goes with it rather than lingering at zero.
+        badge.update(engine.timeLeftFor(foreground, minutesOfDay))
 
         renderNotification(prefs, foreground, minutesOfDay, stopAllowedAt, now)
     }
@@ -208,30 +213,6 @@ class BlockerService : Service() {
         lastPersisted[limit.packageName] = snapshot
         prefs.saveSessionState(
             limit.packageName, session.watchedMs, session.locked, session.lockoutUntilMs, nowMs
-        )
-    }
-
-    /**
-     * The overlay shown on opening a limited app: how much of its allowance is
-     * left, counting down.
-     *
-     * The number is counted down from the wall clock rather than re-read from
-     * the session, which only accrues on the five-second poll and would make it
-     * jump in five-second steps. While this is on screen the user is in the
-     * app, so time passing and allowance spent are the same thing.
-     */
-    private fun showTimeLeft(limit: AppLimit, remainingMs: Long, shownAtMs: Long) {
-        overlay.show(
-            title = getString(R.string.time_left_title),
-            message = limit.label,
-            primaryLabel = getString(R.string.limit_ok),
-            autoDismissMs = TIME_LEFT_AUTO_DISMISS_MS,
-            countdown = {
-                Countdown.format(
-                    Countdown.after(remainingMs, System.currentTimeMillis() - shownAtMs)
-                )
-            },
-            footnote = getString(R.string.time_left_footnote, limit.limitMinutes),
         )
     }
 
@@ -327,6 +308,7 @@ class BlockerService : Service() {
             )
             handler.postDelayed({ launchRedirect(target, minutesOfDay) }, LOCKED_SWITCH_DELAY_MS)
         }
+        badge.update(engine.timeLeftFor(foreground, minutesOfDay))
         renderNotification(prefs, foreground, minutesOfDay, prefs.stopAllowedAtMs, now)
     }
 
@@ -533,8 +515,5 @@ class BlockerService : Service() {
         private const val REMINDER_AUTO_DISMISS_MS = 30_000L
         private const val LIMIT_AUTO_DISMISS_MS = 5_000L
         private const val LOCKED_AUTO_DISMISS_MS = 3_000L
-
-        /** Long enough to read and watch it tick, short enough not to be in the way. */
-        private const val TIME_LEFT_AUTO_DISMISS_MS = 6_000L
     }
 }

@@ -264,164 +264,129 @@ class BlockerEngineTest {
         assertNull(engine.redirectFor(youtube, 0, noon))
     }
 
-    // --- "Time left" on opening an app -----------------------------------
+    // --- The "time left" badge -------------------------------------------
 
-    private fun opened(outcomes: List<BlockerEngine.Outcome>) =
-        outcomes.filterIsInstance<BlockerEngine.Opened>()
+    private fun badge(engine: BlockerEngine, foreground: String?, minutesOfDay: Int = noon) =
+        engine.timeLeftFor(foreground, minutesOfDay)
 
     @Test
-    fun openingALimitedAppReportsItsRemainingTime() {
+    fun theBadgeShowsAnAppsWholeAllowanceBeforeAnyIsSpent() {
         val engine = engine(youtube, instagram)
-        // Arriving from the home screen into YouTube.
-        engine.poll(0, noon, "com.android.launcher")
-        val outcomes = engine.poll(tick, noon, youtube.packageName)
-
-        val event = opened(outcomes).single()
-        assertEquals(youtube, event.limit)
-        // Nothing spent yet, so the whole 20 minutes is left.
-        assertEquals(20 * minute, event.remainingMs)
+        engine.poll(0, noon, youtube.packageName)
+        val shown = badge(engine, youtube.packageName)!!
+        assertEquals(youtube, shown.limit)
+        assertEquals(20 * minute, shown.remainingMs)
     }
 
     @Test
-    fun theRemainingTimeIsThisAppsOwnAllowanceMinusItsOwnSpentTime() {
+    fun theBadgeCountsDownAsTimeIsSpentInTheApp() {
+        val engine = engine(youtube)
+        engine.poll(0, noon, youtube.packageName)
+        val before = badge(engine, youtube.packageName)!!.remainingMs
+        run(engine, tick, 5 * minute, youtube.packageName)
+        val after = badge(engine, youtube.packageName)!!.remainingMs
+
+        assertTrue(after < before)
+        // It reports the allowance minus what the session has actually charged,
+        // so it can never disagree with when the limit really fires.
+        val spent = engine.sessionFor(youtube.packageName)!!.watchedMs
+        assertEquals(20 * minute - spent, after)
+    }
+
+    @Test
+    fun eachAppsBadgeShowsItsOwnAllowanceAndNotTheOthers() {
         val engine = engine(youtube, instagram)
         run(engine, 0, 8 * minute, youtube.packageName)
-        // Away for a while, then back — the time already spent is still gone.
-        run(engine, 9 * minute, 10 * minute, "com.android.launcher")
-        val event = opened(engine.poll(11 * minute, noon, youtube.packageName)).single()
-        assertTrue(event.remainingMs <= 12 * minute)
-        assertTrue(event.remainingMs >= 12 * minute - 2 * tick)
 
-        // Instagram's own allowance is untouched by any of that. Arriving does
-        // charge it for the gap since the last poll, capped, so allow for that
-        // rather than demanding an untouched ten minutes to the millisecond.
-        val other = opened(engine.poll(12 * minute, noon, instagram.packageName)).single()
-        assertEquals(instagram, other.limit)
-        assertTrue(other.remainingMs <= 10 * minute)
-        assertTrue(other.remainingMs >= 10 * minute - WatchSession.MAX_CREDIT_PER_TICK_MS)
+        val yt = badge(engine, youtube.packageName)!!
+        assertTrue(yt.remainingMs < 20 * minute)
+        // Instagram has been open for none of that, so it still has all of its
+        // own ten minutes.
+        val ig = badge(engine, instagram.packageName)!!
+        assertEquals(instagram, ig.limit)
+        assertEquals(10 * minute, ig.remainingMs)
     }
 
     @Test
-    fun stayingInTheAppReportsItOnlyOnceRatherThanEveryPoll() {
+    fun theBadgeIsBackEveryTimeTheAppIsOpenedNotJustTheFirst() {
         val engine = engine(youtube)
-        engine.poll(0, noon, "com.android.launcher")
-        assertEquals(1, opened(engine.poll(tick, noon, youtube.packageName)).size)
-        // Still there on the next polls: already reported.
-        assertTrue(opened(run(engine, 2 * tick, 30 * tick, youtube.packageName)).isEmpty())
+        run(engine, 0, minute, youtube.packageName)
+        assertTrue(badge(engine, youtube.packageName) != null)
+
+        run(engine, minute + tick, 2 * minute, "com.android.launcher")
+        // Away: nothing is shown for a limited app that is not in front.
+        assertNull(badge(engine, "com.android.launcher"))
+
+        run(engine, 2 * minute + tick, 3 * minute, youtube.packageName)
+        // And back again straight away, with no cooldown holding it off.
+        val again = badge(engine, youtube.packageName)!!
+        assertTrue(again.remainingMs < 20 * minute)
     }
 
     @Test
-    fun flickingBetweenTwoAppsDoesNotBecomeAStreamOfOverlays() {
+    fun noBadgeWhenAnUnlimitedAppIsInFront() {
         val engine = engine(youtube, instagram)
-        var t = 0L
-        val first = mutableListOf<BlockerEngine.Opened>()
-        // Back and forth every poll for half a minute.
-        while (t < 30 * 1_000L) {
-            first += opened(engine.poll(t, noon, youtube.packageName))
-            t += tick
-            first += opened(engine.poll(t, noon, instagram.packageName))
-            t += tick
-        }
-        // One each, not one per switch.
-        assertEquals(1, first.count { it.limit == youtube })
-        assertEquals(1, first.count { it.limit == instagram })
+        engine.poll(0, noon, "com.example.notlimited")
+        assertNull(badge(engine, "com.example.notlimited"))
     }
 
     @Test
-    fun reopeningAfterTheCooldownReportsItAgain() {
+    fun noBadgeWhenTheScreenIsOff() {
+        // The service reports no foreground app at all while the screen is off.
         val engine = engine(youtube)
-        engine.poll(0, noon, "com.android.launcher")
-        assertEquals(1, opened(engine.poll(tick, noon, youtube.packageName)).size)
-        // Away, then back well after the cooldown.
-        engine.poll(tick * 2, noon, "com.android.launcher")
-        val later = BlockerEngine.OPENED_COOLDOWN_MS + minute
-        assertEquals(1, opened(engine.poll(later, noon, youtube.packageName)).size)
+        engine.poll(0, noon, youtube.packageName)
+        assertNull(badge(engine, null))
     }
 
     @Test
-    fun aLockedAppReportsNoTimeLeftSinceItIsBeingBouncedOut() {
+    fun theBadgeGoesTheMomentTheLimitIsReachedRatherThanLingeringAtZero() {
         val engine = engine(youtube)
         run(engine, 0, 20 * minute + tick, youtube.packageName)
         assertTrue(locked(engine, youtube))
-        engine.poll(25 * minute, noon, "com.android.launcher")
-        val outcomes = engine.poll(25 * minute + tick, noon, youtube.packageName)
-        assertTrue(opened(outcomes).isEmpty())
-        // It is bounced instead.
-        assertTrue(outcomes.any { it is BlockerEngine.SwitchAway })
+        assertNull(badge(engine, youtube.packageName))
     }
 
     @Test
-    fun anAppOutsideItsHoursReportsNothingSinceNoLimitIsInForce() {
+    fun noBadgeOnALockedAppSinceItIsBeingBouncedOut() {
+        val engine = engine(youtube, instagram)
+        run(engine, 0, 20 * minute + tick, youtube.packageName)
+        assertNull(badge(engine, youtube.packageName))
+        // Locking YouTube leaves Instagram's badge alone.
+        assertTrue(badge(engine, instagram.packageName) != null)
+    }
+
+    @Test
+    fun noBadgeOutsideAnAppsHoursSinceNoLimitIsInForce() {
         val morningOnly = youtube.copy(activeStartMinutes = 6 * 60, activeEndMinutes = 9 * 60)
         val engine = engine(morningOnly)
-        engine.poll(0, noon, "com.android.launcher")
-        assertTrue(opened(engine.poll(tick, noon, morningOnly.packageName)).isEmpty())
+        engine.poll(0, noon, morningOnly.packageName)
+        assertNull(badge(engine, morningOnly.packageName))
+        // Inside the window it is shown.
+        assertTrue(badge(engine, morningOnly.packageName, minutesOfDay = 7 * 60) != null)
     }
 
     @Test
-    fun theLimitScreenWinsOverTheTimeLeftScreenOnTheSamePoll() {
+    fun blockNowTakesTheBadgeAwayStraightAway() {
+        val engine = engine(youtube)
+        run(engine, 0, 3 * minute, youtube.packageName)
+        assertTrue(badge(engine, youtube.packageName) != null)
+
+        engine.lockNow(youtube, 3 * minute + tick)
+        assertNull(badge(engine, youtube.packageName))
+    }
+
+    @Test
+    fun theRemainingTimeIsNeverNegative() {
         val engine = engine(youtube)
         val session = engine.sessionFor(youtube.packageName)!!
-        // Spend the allowance down to its last few seconds, reading the session
-        // rather than assuming what a fixed number of polls credits.
+        // Spend the allowance down to the last second without locking.
         var t = 0L
-        while (session.watchedMs < 20 * minute - 10_000L && t < 30 * minute) {
+        while (session.watchedMs < 20 * minute - 1_000L && t < 30 * minute) {
             engine.poll(t, noon, youtube.packageName)
             t += tick
         }
-        assertFalse(session.locked)
-
-        // Step away, then come back after long enough that returning credits
-        // the capped maximum, which spends what was left.
-        engine.poll(t, noon, "com.android.launcher")
-        t += minute
-        val outcomes = engine.poll(t, noon, youtube.packageName)
-        assertTrue(outcomes.any { it is BlockerEngine.SwitchAway })
-        // Two full-screen overlays at once would fight; the switch is the one
-        // that matters.
-        assertTrue(opened(outcomes).isEmpty())
-    }
-
-    @Test
-    fun theReminderWinsOverTheTimeLeftScreenOnTheSamePoll() {
-        val engine = engine(youtube)
-        val session = engine.sessionFor(youtube.packageName)!!
-        // Up to just short of the ten-minute reminder.
-        var t = 0L
-        while (session.watchedMs < 10 * minute - 10_000L && t < 20 * minute) {
-            engine.poll(t, noon, youtube.packageName)
-            t += tick
-        }
-        // Step away and come back after long enough that returning credits the
-        // capped maximum, which crosses the reminder threshold on arrival.
-        engine.poll(t, noon, "com.android.launcher")
-        t += minute
-        val outcomes = engine.poll(t, noon, youtube.packageName)
-
-        assertTrue(outcomes.any { it is BlockerEngine.Remind })
-        // Not locked, so nothing else is suppressing this: the reminder is
-        // already a full-screen interruption naming the same numbers, and two
-        // at once would fight over the screen.
-        assertFalse(session.locked)
-        assertTrue(opened(outcomes).isEmpty())
-    }
-
-    @Test
-    fun openingAnUnlimitedAppReportsNothing() {
-        val engine = engine(youtube, instagram)
-        engine.poll(0, noon, "com.android.launcher")
-        assertTrue(opened(engine.poll(tick, noon, "com.example.notlimited")).isEmpty())
-    }
-
-    @Test
-    fun unlockingThePhoneBackIntoTheAppReportsItAgain() {
-        val engine = engine(youtube)
-        engine.poll(0, noon, "com.android.launcher")
-        assertEquals(1, opened(engine.poll(tick, noon, youtube.packageName)).size)
-        // Screen off is reported as no foreground app at all.
-        val off = BlockerEngine.OPENED_COOLDOWN_MS + minute
-        engine.poll(off, noon, null)
-        assertEquals(1, opened(engine.poll(off + tick, noon, youtube.packageName)).size)
+        val left = badge(engine, youtube.packageName)?.remainingMs
+        assertTrue(left == null || left >= 0L)
     }
 
     // --- Notification ordering -------------------------------------------

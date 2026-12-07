@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A red shield with a white padlock, for the "time left" badge. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="28dp"
+    android:height="28dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#E53935"
+        android:pathData="M12,2 L4,5 L4,11 C4,16.5 7.4,20.7 12,22 C16.6,20.7 20,16.5 20,11 L20,5 Z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M9,11 L15,11 L15,16 L9,16 Z" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M10.2,11 L10.2,9.6 C10.2,8.6 10.97,7.8 12,7.8 C13.03,7.8 13.8,8.6 13.8,9.6 L13.8,11"
+        android:strokeColor="#FFFFFF"
+        android:strokeLineCap="round"
+        android:strokeWidth="1.4" />
+</vector>

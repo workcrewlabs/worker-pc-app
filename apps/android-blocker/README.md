@@ -17,14 +17,15 @@ Per app, you set:
   app, and its progress is cleared so each day's window starts fresh. Windows
   that cross midnight (e.g. 22:00–06:00) work; setting both times the same
   means all day.
-- **Time left on opening** — open a limited app and an overlay says what is
-  left of its allowance, counting down: *"YouTube — 12:30 — of your 20 min"*.
-  It clears itself after a few seconds, so it tells you where you stand
-  without getting in the way. Not shown while the app is locked or outside its
-  hours, since no allowance is in force either way, and not twice within a
-  minute, so flicking between two apps can't become a stream of overlays. If a
-  reminder or the limit lands on the same moment, that screen wins — it is
-  saying the same numbers and more urgently.
+- **Time left, always on screen** — while a limited app is open, a small badge
+  floats in the bottom-right corner counting down what is left of its
+  allowance: *"YouTube — 12:30 remaining"*. It appears each time you open the
+  app and goes when you leave it. It is click-through — every tap lands on the
+  app underneath — so it is something to look at, never something in the way.
+  It is hidden while the app is locked (you are being bounced out and there is
+  no allowance to report) and outside the app's hours (no limit is in force),
+  and it disappears the moment the limit is reached or you tap **Block now**.
+  Each app shows its own time, never another's.
 - **Reminder** — after every 10 minutes in the app (configurable), a
   full-screen overlay interrupts whatever you were watching: *"You've been on
   YouTube for 10 minutes"*, with **Keep watching** and **Take a break** buttons.
@@ -101,33 +102,16 @@ its own deadline when both are serving one, that time in one app is never
 charged to the other, that Block now reaches exactly one app, and that no
 redirect ever lands you in an app that is itself locked.
 
-The engine also decides when opening an app is worth interrupting for: it
-spots the arrival by comparing the app on screen against the previous poll,
-and the tests cover the remaining time reported, the once-per-arrival and
-once-per-minute limits, and every case that stays silent — a locked app, one
-outside its hours, an unlimited app, and an arrival that a reminder or the
-limit has already claimed the screen for. `Countdown` formats every clock the
-app shows, and counts down from when the overlay appeared rather than from the
-five-second poll, so the number ticks instead of jumping.
-
-Each app's rules live in an `AppLimit` (unit-tested), and the whole list is
-stored in one SharedPreferences string by `LimitCodec` (unit-tested), which is
-deliberately forgiving when reading it back: missing trailing fields take
-defaults, extra ones are ignored, unreadable numbers fall back and are clamped,
-and a record with no package name — or a second record for an app already seen,
-which would race — is dropped. Settings written by the earlier single-app
-version are migrated into one rule on first read, so an update keeps whatever
-you had set.
-
-Progress is written per app whenever it changes and restored on start — checked
-against that app's current window — so a restart cannot reset the count, and one
-app's spent budget is never mistaken for another's. A lock is stored as the
-wall-clock instant it lifts, so time served while the service was dead still
-counts and nothing in between can push it back. Progress for an app you stop
-limiting is dropped with it. `Schedule` (also unit-tested) decides whether the
-current time falls in a given window and when that window last began.
-Interruptions use a "display over other apps" window; the switch launches that
-app's redirect target's launcher intent.
+The engine also answers what the badge should say: whichever limited app is in
+front, unlocked and on duty, with its own remaining allowance — or nothing. It
+is a plain state rather than an event, so there is nothing to detect or
+debounce. The tests pin each rule by removing it and checking something fails:
+the badge hides when locked and off duty, shows the right app's time, and
+returns every time the app is reopened. `TimeLeftBadge` draws it as a
+non-focusable, non-touchable overlay window. The service polls every five
+seconds, so between polls the badge counts down by itself on a monotonic clock
+and each poll re-syncs it to the real remaining time, so it ticks every second
+without drifting. `Countdown` formats every clock the app shows.
 
 ## Build
 

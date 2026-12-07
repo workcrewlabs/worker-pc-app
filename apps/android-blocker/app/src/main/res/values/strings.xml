@@ -79,8 +79,7 @@
     <string name="limit_message">%1$d minutes on %2$s — switching you to %3$s. It stays locked for the next %4$d minutes.</string>
     <string name="limit_ok">OK</string>
 
-    <string name="time_left_title">Time left</string>
-    <string name="time_left_footnote">of your %1$d min</string>
+    <string name="badge_remaining">%1$s remaining</string>
 
     <string name="locked_title">Locked</string>
     <string name="locked_message">%1$s is locked for %2$d more minutes.</string>

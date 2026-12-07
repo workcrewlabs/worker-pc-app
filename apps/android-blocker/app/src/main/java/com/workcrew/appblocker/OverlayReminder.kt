@@ -32,8 +32,6 @@ class OverlayReminder(private val context: Context) {
         secondaryLabel: String? = null,
         onSecondary: () -> Unit = {},
         autoDismissMs: Long,
-        countdown: (() -> String)? = null,
-        footnote: String? = null,
     ) {
         if (!Settings.canDrawOverlays(context)) return
         dismiss()
@@ -42,19 +40,6 @@ class OverlayReminder(private val context: Context) {
         val v = LayoutInflater.from(themed).inflate(R.layout.overlay_reminder, null)
         v.findViewById<TextView>(R.id.overlay_title).text = title
         v.findViewById<TextView>(R.id.overlay_message).text = message
-
-        if (countdown != null) {
-            v.findViewById<TextView>(R.id.overlay_countdown).apply {
-                visibility = View.VISIBLE
-                text = countdown()
-            }
-        }
-        if (footnote != null) {
-            v.findViewById<TextView>(R.id.overlay_footnote).apply {
-                visibility = View.VISIBLE
-                text = footnote
-            }
-        }
 
         val primary = v.findViewById<Button>(R.id.overlay_primary)
         primary.text = primaryLabel
@@ -90,18 +75,6 @@ class OverlayReminder(private val context: Context) {
         }
         view = v
         if (autoDismissMs > 0) handler.postDelayed({ dismiss() }, autoDismissMs)
-        // Re-reads the value every second so the number on screen actually
-        // counts rather than standing still until the overlay goes away.
-        // dismiss() clears the handler, which stops this with it.
-        if (countdown != null) handler.postDelayed(tick(countdown), TICK_MS)
-    }
-
-    private fun tick(countdown: () -> String): Runnable = object : Runnable {
-        override fun run() {
-            val shown = view ?: return
-            shown.findViewById<TextView>(R.id.overlay_countdown).text = countdown()
-            handler.postDelayed(this, TICK_MS)
-        }
     }
 
     fun dismiss() {
@@ -114,9 +87,5 @@ class OverlayReminder(private val context: Context) {
             }
         }
         view = null
-    }
-
-    private companion object {
-        const val TICK_MS = 1_000L
     }
 }

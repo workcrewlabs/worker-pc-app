@@ -28,11 +28,6 @@ class BlockerEngine(val limits: List<AppLimit>) {
     var lastLimitedPackage: String? = null
         private set
 
-    /** The app on screen at the previous poll, so an arrival can be spotted. */
-    private var previousForeground: String? = null
-
-    /** When each app last had its remaining time shown, for the cooldown below. */
-    private val lastOpenedShownAtMs = mutableMapOf<String, Long>()
 
     /** What one app's session asked for on this poll. */
     sealed interface Outcome {
@@ -51,11 +46,8 @@ class BlockerEngine(val limits: List<AppLimit>) {
     /** This app's window has closed; the service should drop its saved progress. */
     data class OffDuty(override val limit: AppLimit) : Outcome
 
-    /**
-     * The user has just opened this app: show them what is left of its
-     * allowance. [remainingMs] is the time left at the moment of opening.
-     */
-    data class Opened(override val limit: AppLimit, val remainingMs: Long) : Outcome
+    /** What the on-screen "time left" badge should say right now. */
+    data class TimeLeft(val limit: AppLimit, val remainingMs: Long)
 
     fun sessionFor(packageName: String): WatchSession? = sessions[packageName]
 
@@ -81,10 +73,6 @@ class BlockerEngine(val limits: List<AppLimit>) {
      * can only be [OffDuty].
      */
     fun poll(nowMs: Long, minutesOfDay: Int, foregroundPackage: String?): List<Outcome> {
-        val arrivedAt = foregroundPackage
-            ?.takeIf { it != previousForeground }
-            ?.let { limitFor(it) }
-        previousForeground = foregroundPackage
         if (foregroundPackage != null && limitFor(foregroundPackage) != null) {
             lastLimitedPackage = foregroundPackage
         }
@@ -102,34 +90,26 @@ class BlockerEngine(val limits: List<AppLimit>) {
                 null -> Unit
             }
         }
-        openedOutcome(arrivedAt, nowMs, minutesOfDay, outcomes)?.let { outcomes += it }
         return outcomes
     }
 
     /**
-     * Whether opening [arrivedAt] should show its remaining time.
+     * What the "time left" badge should show, or null when it should be hidden.
      *
-     * Not when it is locked or off duty — there is no allowance to report
-     * either way, and a locked app is being bounced out as it is. Not when it
-     * already raised a reminder or a switch on this poll, since those are the
-     * same screen and the more important thing to say. And not twice inside
-     * [OPENED_COOLDOWN_MS], so flicking between two apps cannot turn into a
-     * stream of overlays.
+     * It is a state rather than an event: the badge is up for as long as a
+     * limited app is in front of the user and gone the moment it is not, so
+     * there is nothing to detect, debounce or remember. It is hidden while the
+     * app is locked — it is being bounced out, and there is no allowance to
+     * report — and outside the app's hours, when no limit is in force.
+     *
+     * Each app reports its own allowance, so YouTube's badge never shows
+     * Instagram's time.
      */
-    private fun openedOutcome(
-        arrivedAt: AppLimit?,
-        nowMs: Long,
-        minutesOfDay: Int,
-        outcomes: List<Outcome>,
-    ): Opened? {
-        val limit = arrivedAt ?: return null
+    fun timeLeftFor(foregroundPackage: String?, minutesOfDay: Int): TimeLeft? {
+        val limit = foregroundPackage?.let { limitFor(it) } ?: return null
         val session = sessions[limit.packageName] ?: return null
         if (session.locked || !isOnDuty(limit, minutesOfDay)) return null
-        if (outcomes.any { it.limit == limit && it !is OffDuty }) return null
-        val lastShown = lastOpenedShownAtMs[limit.packageName]
-        if (lastShown != null && nowMs - lastShown < OPENED_COOLDOWN_MS) return null
-        lastOpenedShownAtMs[limit.packageName] = nowMs
-        return Opened(limit, remainingMsFor(limit))
+        return TimeLeft(limit, remainingMsFor(limit))
     }
 
     /**
@@ -196,9 +176,4 @@ class BlockerEngine(val limits: List<AppLimit>) {
                 { limit -> -(sessions[limit.packageName]?.watchedMs ?: 0L) },
             )
         )
-
-    companion object {
-        /** The shortest gap between two "time left" overlays for the same app. */
-        const val OPENED_COOLDOWN_MS = 60_000L
-    }
 }
