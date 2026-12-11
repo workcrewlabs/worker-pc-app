@@ -1,0 +1,9 @@
+<resources>
+    <color name="ic_launcher_background">#1F2A44</color>
+    <color name="overlay_background">#F2101018</color>
+    <color name="overlay_title">#FFFFFF</color>
+    <color name="overlay_text">#D9DCE3</color>
+    <color name="badge_background">#FFFFFF</color>
+    <color name="badge_title">#1B1B1F</color>
+    <color name="badge_time">#6A4DF4</color>
+</resources>
