@@ -2,6 +2,7 @@ package com.workcrew.appblocker
 
 import android.app.AppOpsManager
 import android.app.TimePickerDialog
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -83,6 +84,7 @@ class MainActivity : AppCompatActivity() {
         findViewById<Button>(R.id.btn_add_app).setOnClickListener { addApp() }
         findViewById<Button>(R.id.btn_start).setOnClickListener { startBlocker() }
         findViewById<Button>(R.id.btn_stop).setOnClickListener { onStopPressed() }
+        findViewById<Button>(R.id.btn_protection).setOnClickListener { onProtectionPressed() }
 
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, android.Manifest.permission.POST_NOTIFICATIONS)
@@ -142,7 +144,54 @@ class MainActivity : AppCompatActivity() {
         )
 
         renderRules(limits, running)
+        renderProtection(running)
         renderStopSection(limits, running)
+    }
+
+    /**
+     * Whether the admin role is on, and whether the button may take it away.
+     * Redone every second with the rest of the screen, so it catches the user
+     * coming back from the system's activation screen without any result
+     * plumbing, and a role removed in Settings shows up as off.
+     */
+    private fun renderProtection(running: Boolean) {
+        val active = DeviceAdmin.isActive(this)
+        val action = Protection.actionFor(active, running, prefs.blockerEnabled)
+        findViewById<TextView>(R.id.txt_protection_status).text = getString(
+            if (active) R.string.protection_status_on else R.string.protection_status_off
+        )
+        findViewById<TextView>(R.id.txt_protection_hint).visibility =
+            if (action == Protection.Action.TURN_OFF_LOCKED) View.VISIBLE else View.GONE
+        findViewById<Button>(R.id.btn_protection).apply {
+            text = getString(
+                if (action == Protection.Action.TURN_ON) R.string.protection_turn_on
+                else R.string.protection_turn_off
+            )
+            isEnabled = action != Protection.Action.TURN_OFF_LOCKED
+        }
+    }
+
+    private fun onProtectionPressed() {
+        // Decided again at the moment of the tap rather than trusting how the
+        // button looked a moment ago.
+        when (Protection.actionFor(
+            DeviceAdmin.isActive(this), BlockerService.isRunning, prefs.blockerEnabled
+        )) {
+            Protection.Action.TURN_ON -> try {
+                startActivity(
+                    DeviceAdmin.activationIntent(this, getString(R.string.protection_explanation))
+                )
+            } catch (e: ActivityNotFoundException) {
+                Toast.makeText(this, R.string.protection_screen_missing, Toast.LENGTH_LONG).show()
+            }
+            Protection.Action.TURN_OFF -> {
+                DeviceAdmin.deactivate(this)
+                Toast.makeText(this, R.string.protection_turned_off, Toast.LENGTH_SHORT).show()
+                renderSoon()
+            }
+            // The button is disabled in this state; this is only a stale tap.
+            Protection.Action.TURN_OFF_LOCKED -> Unit
+        }
     }
 
     /**

@@ -50,6 +50,18 @@
     <string name="home_screen">Home screen</string>
     <string name="pick_app">Pick an app</string>
 
+    <string name="section_protection">Protection</string>
+    <string name="protection_note">Makes App Blocker a device administrator, the way Stay Focused works. While it is on, App Blocker can\'t be uninstalled or force-stopped from your phone\'s settings. To get rid of it you have to turn protection off first.</string>
+    <string name="protection_status_on">Protection is on</string>
+    <string name="protection_status_off">Protection is off</string>
+    <string name="protection_turn_on">Turn on protection</string>
+    <string name="protection_turn_off">Turn off protection</string>
+    <string name="protection_locked_hint">Stop the blocker first to turn protection off.</string>
+    <string name="protection_turned_off">Protection turned off.</string>
+    <string name="protection_explanation">Stops App Blocker from being uninstalled or force-stopped while it is limiting your apps.</string>
+    <string name="protection_screen_missing">Couldn\'t open the screen to turn protection on. Go to Settings → Security and privacy → More security settings → Device admin apps → App Blocker.</string>
+    <string name="admin_disable_warning">Without this, App Blocker can be force-stopped or uninstalled, and your limits stop working. App Blocker\'s own Stop makes you wait first.</string>
+
     <string name="section_stop">Stopping</string>
     <string name="stop_note_wait">Stop waits %1$d min — the longest cancel wait of your limited apps — and everything keeps being enforced until then.</string>
     <string name="stop_note_immediate">None of your apps has a cancel wait, so Stop takes effect right away.</string>

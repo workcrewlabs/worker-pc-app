@@ -81,6 +81,19 @@ Across all of them:
   changing the setting afterwards can't push away a return already counting
   down — the new value applies to the next stop. Leave it at 0 for the old
   behaviour, where a stop is final until you press Start.
+- **Protection (device administrator)** — turn it on and App Blocker becomes a
+  device administrator, the way Stay Focused is, which makes Android refuse to
+  uninstall it or force-stop it. Without it, the app can be stopped with a tap
+  from Settings → Apps, or from the *Check background activity* list in
+  Recents, and it then stays off until you open it again — which defeats a
+  limit made to survive a weak moment. Turning protection **on** is always
+  allowed. Turning it **off** from inside the app is held until the blocker has
+  been stopped, so it goes through the same wait as everything else; that rule
+  looks at the saved intent to block as well as at whether the service is up,
+  because a killed or still-starting service must not be a way to strip
+  protection without waiting. Android always lets the owner deactivate an
+  administrator in Settings, so this adds a deliberate detour rather than a
+  wall — see *Limitations*.
 
 Everything runs on-device: no accounts, no network calls, no data collection.
 
@@ -138,15 +151,18 @@ If the `gradlew` wrapper is missing its jar on your machine, run
    reminders interrupt the screen and lets the app switch you away.
 4. Allow notifications when prompted (Android 13+), so the ongoing
    "X of Y min used" status notification shows.
-5. Under **Stopping**, set *Turn blocking back on after* if you want a stop to
+5. Under **Protection**, tap **Turn on protection** and confirm **Activate** on
+   the system screen. This is optional but it is what stops the app being
+   force-stopped or uninstalled.
+6. Under **Stopping**, set *Turn blocking back on after* if you want a stop to
    be temporary — blocking switches itself back on once that long has passed.
    0 means a stop is final.
-6. Set it up. **Limited apps** starts with one rule for YouTube; tap **Edit**
+7. Set it up. **Limited apps** starts with one rule for YouTube; tap **Edit**
    to change its hours, allowance, reminder interval, lock length, where to be
    switched, and how long cancelling it has to wait. Tap **Add an app** for
    each further app you want limited and fill in its own values —
    **Remove** drops one.
-7. Tap **Start blocking**. The list greys out — to change it, Stop first and
+8. Tap **Start blocking**. The list greys out — to change it, Stop first and
    wait out the longest cancel wait you set.
 
 **Important:** grant the **Unrestricted battery** row on the setup screen (or
@@ -188,7 +204,17 @@ anything calls `ensureRunning`, which includes simply opening the app.
 
 - Polling is every 5 seconds, so timings are accurate to within a few seconds.
 - This is a self-control tool, not a parental control. The cancel waits and
-  locked list add real friction, but the phone's owner can still force-stop
-  the app, revoke its permissions, or uninstall it from system settings.
+  locked list add real friction, but the phone's owner can still revoke its
+  permissions or take it apart from system settings.
+- Protection does not make the app impossible to remove. Android never lets an
+  app prevent its own deactivation, so Settings → Security and privacy → More
+  security settings → **Device admin apps** → App Blocker → **Deactivate**
+  always works, and after that it can be uninstalled. What protection removes is
+  the *one-tap* routes: the Stop button, Force stop and Uninstall. Stay Focused
+  goes further with a "strict mode" that also guards the Settings screens; this
+  app does not, since that needs an accessibility service watching the screen.
+- To remove the app on purpose: stop the blocker and wait out the Stop delay,
+  tap **Turn off protection**, then uninstall as usual. (Or deactivate the
+  administrator in Settings as above.)
 - Picture-in-picture playback may not always register as "on screen" since
   another app holds the foreground.
